@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 class AckManager(
     private val localPeerId: PeerId,
     private val packetIdGenerator: PacketIdGenerator = PacketIdGenerator(),
-    private val maxRetries: Int = 3
+    val maxRetries: Int = 3
 ) {
     data class PendingMessage(
         val messageId: ByteArrayKey,

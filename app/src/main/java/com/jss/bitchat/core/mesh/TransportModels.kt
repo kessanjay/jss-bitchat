@@ -2,18 +2,24 @@ package com.jss.bitchat.core.mesh
 
 import com.jss.bitchat.core.protocol.ProtocolLimits
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 /**
  * Canonical 16-byte identifier represented as a 32-character hexadecimal string.
  * Aligns with docs/networking/engine-guide/02-architecture.md.
+ *
+ * Hex input is normalized to lowercase at construction so that wire-decoded
+ * identifiers and diagnostics that use uppercase hex always compare and hash
+ * as the same peer.
  */
-@JvmInline
-value class PeerId(val value: String) {
+class PeerId(value: String) {
+    val value: String = value.lowercase(Locale.ROOT)
+
     init {
-        require(value.length == ProtocolLimits.ID_SIZE_BYTES * 2) {
-            "PeerId value must be exactly ${ProtocolLimits.ID_SIZE_BYTES * 2} hex characters, was ${value.length}: $value"
+        require(this.value.length == ProtocolLimits.ID_SIZE_BYTES * 2) {
+            "PeerId value must be exactly ${ProtocolLimits.ID_SIZE_BYTES * 2} hex characters, was ${this.value.length}: $value"
         }
-        require(value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        require(this.value.all { it in '0'..'9' || it in 'a'..'f' }) {
             "PeerId must contain only valid hexadecimal characters: $value"
         }
     }
@@ -31,7 +37,28 @@ value class PeerId(val value: String) {
         return bytes
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PeerId) return false
+        return value == other.value
+    }
+
+    override fun hashCode(): Int = value.hashCode()
+
+    override fun toString(): String = value
+
     companion object {
+        /**
+         * Reserved all-zero destination that addresses every node in the mesh.
+         *
+         * The protocol explicitly reserves this value instead of inferring
+         * broadcast from an otherwise invalid address. Real identities are
+         * generated from a 128-bit random source, so the collision probability
+         * is negligible; a node that somehow generated this value must be
+         * rejected at identity creation.
+         */
+        val BROADCAST: PeerId = PeerId("00000000000000000000000000000000")
+
         /**
          * Creates a canonical lowercase hex [PeerId] from raw 16 bytes.
          */

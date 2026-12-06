@@ -47,5 +47,60 @@ class ForwardingQueueTest {
         assertTrue(queue.enqueue(peerB, byteArrayOf(10)))
         assertEquals(1, queue.queueSize(peerB))
     }
+
+    @Test
+    fun `clearing a peer leaves the queue usable for later frames`() {
+        val queue = ForwardingQueue(maxQueueSize = 2)
+        assertTrue(queue.enqueue(peerA, byteArrayOf(1)))
+        assertEquals(1, queue.queueSize(peerA))
+
+        queue.clearPeer(peerA)
+        assertEquals(0, queue.queueSize(peerA))
+
+        assertTrue(queue.enqueue(peerA, byteArrayOf(2)))
+        assertEquals(1, queue.queueSize(peerA))
+        assertTrue(queue.poll(peerA)!!.contentEquals(byteArrayOf(2)))
+        assertEquals(0, queue.queueSize(peerA))
+    }
+
+    @Test
+    fun `pollEntry preserves packet metadata`() {
+        val queue = ForwardingQueue(maxQueueSize = 2)
+        val packetId = PeerId("33333333333333333333333333333333").toByteArray().asKey()
+        val messageId = PeerId("44444444444444444444444444444444").toByteArray().asKey()
+        val entry = QueuedFrame(
+            frame = byteArrayOf(7, 8),
+            packetId = packetId,
+            messageId = messageId,
+            attempts = 2
+        )
+
+        assertTrue(queue.enqueue(peerA, entry))
+        val polled = queue.pollEntry(peerA)!!
+
+        assertEquals(packetId, polled.packetId)
+        assertEquals(messageId, polled.messageId)
+        assertEquals(2, polled.attempts)
+        assertTrue(byteArrayOf(7, 8).contentEquals(polled.frame))
+    }
+
+    @Test
+    fun `requeueFront restores a failed frame ahead of newer frames`() {
+        val queue = ForwardingQueue(maxQueueSize = 4)
+        val failed = QueuedFrame(byteArrayOf(1), ByteArrayKey(byteArrayOf(1)), ByteArrayKey(byteArrayOf(1)))
+        val newer = QueuedFrame(byteArrayOf(2), ByteArrayKey(byteArrayOf(2)), ByteArrayKey(byteArrayOf(2)))
+
+        assertTrue(queue.enqueue(peerA, failed))
+        val polled = queue.pollEntry(peerA)!!
+        assertTrue(queue.enqueue(peerA, newer))
+        assertTrue(queue.requeueFront(peerA, polled.copy(attempts = 2)))
+
+        val first = queue.pollEntry(peerA)!!
+        assertEquals(2, first.attempts)
+        assertEquals(1, first.frame.single().toInt())
+
+        val second = queue.pollEntry(peerA)!!
+        assertEquals(2, second.frame.single().toInt())
+    }
 }
 

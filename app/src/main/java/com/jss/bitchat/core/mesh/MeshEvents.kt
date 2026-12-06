@@ -59,6 +59,22 @@ sealed interface MeshEvent {
     ) : MeshEvent
 
     /**
+     * Emitted when a frame could not be handed to one peer after all local
+     * link-send attempts were exhausted.
+     *
+     * This is a hop-level failure, not an end-to-end delivery failure. The
+     * mesh-layer ACK/retry policy may still deliver the message over another
+     * path or on a later retry.
+     */
+    data class LinkSendFailed(
+        val targetPeer: PeerId,
+        val packetId: ByteArrayKey,
+        val messageId: ByteArrayKey,
+        val attempts: Int,
+        val reason: String
+    ) : MeshEvent
+
+    /**
      * Emitted when an unroutable or malformed packet is received.
      */
     data class PacketRejected(
